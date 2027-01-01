@@ -69,7 +69,7 @@ only unchanged files previously produced by the tool; user-edited notes are pres
 
 When multiple organizations write to the same output directory, the manifest tracks each file's
 source organization. Notes from other organizations are preserved, and a filename collision gets a
-deterministic `[Organization Name]` suffix. Stale cleanup only removes files owned by the
+deterministic `(Organization Name)` suffix. Stale cleanup only removes files owned by the
 organization currently being rendered. Legacy manifests from earlier versions are treated as
 unknown-source files and preserved.
 

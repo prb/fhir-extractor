@@ -76,8 +76,8 @@ def allocate_note_names(
         stem = _truncate_stem(description.desired_stem)
         candidate = f"{stem}.md"
         if candidate.casefold() in used:
-            if candidate.casefold() in reserved and collision_suffix:
-                suffix = f" [{safe_filename(collision_suffix, max_length=40)}]"
+            if candidate.casefold() in reserved and collision_suffix and collision_suffix.strip():
+                suffix = f" ({safe_filename(collision_suffix, max_length=40)})"
                 candidate = f"{_truncate_stem(stem, len(suffix))}{suffix}.md"
             if candidate.casefold() in used:
                 resource_label = _safe_component(description.record.resource_type)

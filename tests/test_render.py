@@ -142,13 +142,21 @@ def test_render_preserves_other_sources_and_suffixes_collisions(tmp_path: Path) 
     render_export(second_export, output_dir)
 
     first_note = output_dir / "2026-12-31 A1C Hemoglobin Lab.md"
-    second_note = output_dir / "2026-12-31 A1C Hemoglobin Lab [Org B].md"
+    second_note = output_dir / "2026-12-31 A1C Hemoglobin Lab (Org B).md"
     assert first_note.is_file()
     assert second_note.is_file()
 
     manifest = json.loads((output_dir / RENDER_MANIFEST_NAME).read_text(encoding="utf-8"))
     sources = {entry["source_name"] for entry in manifest["files"].values()}
     assert sources == {"Org A", "Org B"}
+    attachment_entries = {
+        path: entry for path, entry in manifest["files"].items() if path.startswith("_attachments/")
+    }
+    assert {entry["source_name"] for entry in attachment_entries.values()} == {
+        "Org A",
+        "Org B",
+    }
+    assert all((output_dir / path).is_file() for path in attachment_entries)
 
     render_export(first_export, output_dir)
 
@@ -156,6 +164,22 @@ def test_render_preserves_other_sources_and_suffixes_collisions(tmp_path: Path) 
     assert second_note.is_file()
     manifest = json.loads((output_dir / RENDER_MANIFEST_NAME).read_text(encoding="utf-8"))
     assert any(entry["source_name"] == "Org B" for entry in manifest["files"].values())
+
+    stale_path = output_dir / "stale-org-a.md"
+    stale_path.write_text("generated", encoding="utf-8")
+    manifest["files"]["stale-org-a.md"] = {
+        "sha256": hashlib.sha256(b"generated").hexdigest(),
+        "size_bytes": 9,
+        "export_id": "older-export",
+        "source_name": "Org A",
+    }
+    (output_dir / RENDER_MANIFEST_NAME).write_text(json.dumps(manifest), encoding="utf-8")
+
+    render_export(first_export, output_dir)
+
+    assert not stale_path.exists()
+    assert second_note.is_file()
+    assert all((output_dir / path).is_file() for path in attachment_entries)
 
 
 def test_render_preserves_files_from_legacy_manifest(tmp_path: Path) -> None:
@@ -180,6 +204,7 @@ def test_render_preserves_files_from_legacy_manifest(tmp_path: Path) -> None:
     (output_dir / RENDER_MANIFEST_NAME).write_text(json.dumps(legacy_manifest), encoding="utf-8")
 
     render_export(export_dir, output_dir)
+    render_export(export_dir, output_dir)
 
     assert legacy_file.read_text(encoding="utf-8") == "legacy"
     manifest = json.loads((output_dir / RENDER_MANIFEST_NAME).read_text(encoding="utf-8"))
@@ -199,6 +224,7 @@ def test_render_removes_only_unmodified_managed_stale_files(tmp_path: Path) -> N
     manifest["files"]["stale.md"] = {
         "sha256": hashlib.sha256(b"generated").hexdigest(),
         "size_bytes": 9,
+        "source_name": "Synthetic MyChart",
     }
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
@@ -210,6 +236,7 @@ def test_render_removes_only_unmodified_managed_stale_files(tmp_path: Path) -> N
     manifest["files"]["stale.md"] = {
         "sha256": hashlib.sha256(b"generated").hexdigest(),
         "size_bytes": 9,
+        "source_name": "Synthetic MyChart",
     }
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 

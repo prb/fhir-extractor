@@ -23,7 +23,12 @@ from fhir_extractor.formatters import (
     sanitize_resource_for_json_view,
     table_cell,
 )
-from fhir_extractor.naming import NoteName, allocate_note_names, note_link
+from fhir_extractor.naming import (
+    NoteName,
+    allocate_note_names,
+    note_link,
+    safe_filename,
+)
 from fhir_extractor.records import JsonObject, RecordError, ResourceRecord
 from fhir_extractor.storage import (
     AttachmentData,
@@ -411,6 +416,12 @@ def _related_references(
     )
 
 
+def _attachment_source_directory(source_name: str) -> str:
+    label = safe_filename(source_name or "Unknown", max_length=40)
+    digest = hashlib.sha256(source_name.encode()).hexdigest()[:8]
+    return f"{label}-{digest}"
+
+
 def _copy_attachments(
     export_dir: Path,
     manifest: ExportManifestData,
@@ -429,7 +440,12 @@ def _copy_attachments(
             relative_path = attachment_path.relative_to("attachments")
         except ValueError:
             relative_path = Path(attachment_path.name)
-        output_path = Path("_attachments") / manifest["export_id"] / relative_path
+        output_path = (
+            Path("_attachments")
+            / _attachment_source_directory(manifest["source_name"])
+            / manifest["export_id"]
+            / relative_path
+        )
         output[output_path.as_posix()] = source.read_bytes()
         links[attachment["path"]] = _quote_path(output_path.as_posix())
     return links, warnings
@@ -567,7 +583,7 @@ def _read_render_manifest(output_dir: Path) -> RenderManifestData | None:
             "sha256": sha256,
             "size_bytes": size_bytes,
             "export_id": export_id if isinstance(export_id, str) else top_export_id,
-            "source_name": (source_name if isinstance(source_name, str) else top_source_name),
+            "source_name": source_name if isinstance(source_name, str) else None,
         }
     warnings = value.get("warnings")
     rendered_at = value.get("rendered_at")
