@@ -52,10 +52,15 @@ class NoteName:
         return self.filename.removesuffix(".md")
 
 
-def allocate_note_names(descriptions: list[NoteDescription]) -> list[NoteName]:
+def allocate_note_names(
+    descriptions: list[NoteDescription],
+    reserved_paths: set[str] | None = None,
+    collision_suffix: str | None = None,
+) -> list[NoteName]:
     """Allocate flat filenames, adding stable suffixes only for collisions."""
 
-    used: set[str] = set()
+    reserved = {path.casefold() for path in (reserved_paths or set())}
+    used: set[str] = set(reserved)
     names: list[NoteName] = []
     ordered = sorted(
         descriptions,
@@ -71,10 +76,14 @@ def allocate_note_names(descriptions: list[NoteDescription]) -> list[NoteName]:
         stem = _truncate_stem(description.desired_stem)
         candidate = f"{stem}.md"
         if candidate.casefold() in used:
-            resource_label = _safe_component(description.record.resource_type)
-            short_hash = description.record.content_hash[:10]
-            suffix = f" ({resource_label} {short_hash})"
-            candidate = f"{_truncate_stem(stem, len(suffix))}{suffix}.md"
+            if candidate.casefold() in reserved and collision_suffix:
+                suffix = f" [{safe_filename(collision_suffix, max_length=40)}]"
+                candidate = f"{_truncate_stem(stem, len(suffix))}{suffix}.md"
+            if candidate.casefold() in used:
+                resource_label = _safe_component(description.record.resource_type)
+                short_hash = description.record.content_hash[:10]
+                suffix = f" ({resource_label} {short_hash})"
+                candidate = f"{_truncate_stem(stem, len(suffix))}{suffix}.md"
         counter = 2
         while candidate.casefold() in used:
             suffix = f" ({counter})"

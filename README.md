@@ -64,7 +64,9 @@ data/
 ```
 
 To write notes directly into an Obsidian vault, pass `--output-dir /path/to/vault/FHIR`. Raw exports
-stay under `data/exports/` by default.
+stay under `data/exports/` by default. Using the same output directory for both organizations keeps
+one flat vault: notes from the other organization are preserved, and only colliding filenames
+receive an organization suffix.
 
 Rerendering does not require another MyChart login:
 

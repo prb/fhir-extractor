@@ -133,6 +133,60 @@ def test_rerender_is_deterministic_and_can_omit_source_json(tmp_path: Path) -> N
         assert (output_dir / filename).read_bytes() == second_bytes[filename]
 
 
+def test_render_preserves_other_sources_and_suffixes_collisions(tmp_path: Path) -> None:
+    first_export = create_export(FIXTURE, tmp_path / "data-a", "Org A").export_dir
+    second_export = create_export(FIXTURE, tmp_path / "data-b", "Org B").export_dir
+    output_dir = tmp_path / "vault"
+
+    render_export(first_export, output_dir)
+    render_export(second_export, output_dir)
+
+    first_note = output_dir / "2026-12-31 A1C Hemoglobin Lab.md"
+    second_note = output_dir / "2026-12-31 A1C Hemoglobin Lab [Org B].md"
+    assert first_note.is_file()
+    assert second_note.is_file()
+
+    manifest = json.loads((output_dir / RENDER_MANIFEST_NAME).read_text(encoding="utf-8"))
+    sources = {entry["source_name"] for entry in manifest["files"].values()}
+    assert sources == {"Org A", "Org B"}
+
+    render_export(first_export, output_dir)
+
+    assert first_note.is_file()
+    assert second_note.is_file()
+    manifest = json.loads((output_dir / RENDER_MANIFEST_NAME).read_text(encoding="utf-8"))
+    assert any(entry["source_name"] == "Org B" for entry in manifest["files"].values())
+
+
+def test_render_preserves_files_from_legacy_manifest(tmp_path: Path) -> None:
+    export_dir = _export(tmp_path)
+    output_dir = tmp_path / "vault"
+    output_dir.mkdir()
+    legacy_file = output_dir / "legacy.md"
+    legacy_file.write_text("legacy", encoding="utf-8")
+    legacy_manifest = {
+        "schema_version": 1,
+        "export_id": "legacy-export",
+        "rendered_at": "",
+        "include_source_json": True,
+        "files": {
+            "legacy.md": {
+                "sha256": hashlib.sha256(b"legacy").hexdigest(),
+                "size_bytes": 6,
+            }
+        },
+        "warnings": [],
+    }
+    (output_dir / RENDER_MANIFEST_NAME).write_text(json.dumps(legacy_manifest), encoding="utf-8")
+
+    render_export(export_dir, output_dir)
+
+    assert legacy_file.read_text(encoding="utf-8") == "legacy"
+    manifest = json.loads((output_dir / RENDER_MANIFEST_NAME).read_text(encoding="utf-8"))
+    assert manifest["schema_version"] == 2
+    assert manifest["files"]["legacy.md"]["source_name"] is None
+
+
 def test_render_removes_only_unmodified_managed_stale_files(tmp_path: Path) -> None:
     export_dir = _export(tmp_path)
     output_dir = tmp_path / "data" / "markdown"

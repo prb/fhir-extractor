@@ -48,7 +48,21 @@ def test_colliding_titles_get_stable_unique_names(title: str) -> None:
     assert all(name.filename.endswith(".md") for name in names)
 
 
-def test_filename_date_preserves_source_precision() -> None:
+def test_reserved_paths_get_organization_suffix() -> None:
+    record = ResourceRecord(
+        {"resourceType": "Observation", "id": "same", "code": {"text": "Same"}},
+        "synthetic.ndjson",
+        1,
+    )
+    description = NoteDescription(record, "Same", "2026-12-31", (), {})
+
+    names = allocate_note_names(
+        [description],
+        reserved_paths={"2026-12-31 Same.md"},
+        collision_suffix="Org B",
+    )
+
+    assert [name.filename for name in names] == ["2026-12-31 Same [Org B].md"]
     assert filename_date("2026-12-31T23:30:00-05:00") == "2026-12-31"
     assert filename_date("2026-12") == "2026-12"
     assert filename_date("2026") == "2026"
