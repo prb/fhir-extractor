@@ -7,7 +7,7 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import TypedDict
 from urllib.parse import quote
 
 import yaml
@@ -23,7 +23,12 @@ from fhir_extractor.formatters import (
     sanitize_resource_for_json_view,
     table_cell,
 )
-from fhir_extractor.naming import NoteName, allocate_note_names, note_link
+from fhir_extractor.naming import (
+    NoteName,
+    allocate_note_names,
+    note_link,
+    safe_filename,
+)
 from fhir_extractor.records import JsonObject, RecordError, ResourceRecord
 from fhir_extractor.storage import (
     AttachmentData,
@@ -39,18 +44,22 @@ from fhir_extractor.views import (
     describe_resource,
 )
 
-RENDER_SCHEMA_VERSION = 1
+RENDER_SCHEMA_VERSION = 2
+LEGACY_RENDER_SCHEMA_VERSION = 1
 RENDER_MANIFEST_NAME = ".fhir-extractor-render.json"
 
 
 class RenderedFileData(TypedDict):
     sha256: str
     size_bytes: int
+    export_id: str
+    source_name: str | None
 
 
 class RenderManifestData(TypedDict):
     schema_version: int
     export_id: str
+    source_name: str
     rendered_at: str
     include_source_json: bool
     files: dict[str, RenderedFileData]
@@ -87,9 +96,18 @@ def render_export(
     if not records:
         raise RecordError(f"No canonical resources found in: {export_dir}")
 
+    output_dir.mkdir(parents=True, exist_ok=True)
+    previous_manifest = _read_render_manifest(output_dir)
+    source_name = manifest["source_name"]
+    reserved_paths = _reserved_paths(previous_manifest, source_name)
+
     registry, aliases = _build_registry(records, manifest)
     descriptions = [describe_resource(record, registry) for record in records]
-    note_names = allocate_note_names(descriptions)
+    note_names = allocate_note_names(
+        descriptions,
+        reserved_paths=reserved_paths,
+        collision_suffix=source_name,
+    )
     notes_by_identity = _notes_by_identity(note_names)
     attachments_by_content = _attachments_by_content(manifest)
 
@@ -105,25 +123,20 @@ def render_export(
         include_source_json=include_source_json,
     )
 
-    output_dir.mkdir(parents=True, exist_ok=True)
-    previous_manifest = _read_render_manifest(output_dir)
-    warnings = [*plan.warnings, *_remove_stale_files(output_dir, previous_manifest, plan)]
+    warnings = [
+        *plan.warnings,
+        *_remove_stale_files(output_dir, previous_manifest, source_name, plan),
+    ]
     _write_managed_files(output_dir, plan)
 
-    render_manifest: RenderManifestData = {
-        "schema_version": RENDER_SCHEMA_VERSION,
-        "export_id": manifest["export_id"],
-        "rendered_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
-        "include_source_json": include_source_json,
-        "files": {
-            path: {
-                "sha256": hashlib.sha256(contents).hexdigest(),
-                "size_bytes": len(contents),
-            }
-            for path, contents in sorted({**plan.notes, **plan.attachments}.items())
-        },
-        "warnings": warnings,
-    }
+    render_manifest = _build_render_manifest(
+        previous_manifest=previous_manifest,
+        export_id=manifest["export_id"],
+        source_name=source_name,
+        include_source_json=include_source_json,
+        plan=plan,
+        warnings=warnings,
+    )
     _write_json(output_dir / RENDER_MANIFEST_NAME, render_manifest)
 
     return RenderResult(
@@ -403,6 +416,12 @@ def _related_references(
     )
 
 
+def _attachment_source_directory(source_name: str) -> str:
+    label = safe_filename(source_name or "Unknown", max_length=40)
+    digest = hashlib.sha256(source_name.encode()).hexdigest()[:8]
+    return f"{label}-{digest}"
+
+
 def _copy_attachments(
     export_dir: Path,
     manifest: ExportManifestData,
@@ -421,7 +440,12 @@ def _copy_attachments(
             relative_path = attachment_path.relative_to("attachments")
         except ValueError:
             relative_path = Path(attachment_path.name)
-        output_path = Path("_attachments") / manifest["export_id"] / relative_path
+        output_path = (
+            Path("_attachments")
+            / _attachment_source_directory(manifest["source_name"])
+            / manifest["export_id"]
+            / relative_path
+        )
         output[output_path.as_posix()] = source.read_bytes()
         links[attachment["path"]] = _quote_path(output_path.as_posix())
     return links, warnings
@@ -434,9 +458,58 @@ def _safe_export_path(export_dir: Path, relative_path: str) -> Path:
     return path
 
 
+def _reserved_paths(
+    previous_manifest: RenderManifestData | None,
+    source_name: str,
+) -> set[str]:
+    if previous_manifest is None:
+        return set()
+    return {
+        path
+        for path, data in previous_manifest["files"].items()
+        if data.get("source_name") != source_name
+    }
+
+
+def _build_render_manifest(
+    previous_manifest: RenderManifestData | None,
+    export_id: str,
+    source_name: str,
+    include_source_json: bool,
+    plan: _RenderPlan,
+    warnings: list[str],
+) -> RenderManifestData:
+    files: dict[str, RenderedFileData] = {}
+    if previous_manifest is not None:
+        files.update(
+            {
+                path: data
+                for path, data in previous_manifest["files"].items()
+                if data.get("source_name") != source_name
+            }
+        )
+    for path, contents in sorted({**plan.notes, **plan.attachments}.items()):
+        files[path] = {
+            "sha256": hashlib.sha256(contents).hexdigest(),
+            "size_bytes": len(contents),
+            "export_id": export_id,
+            "source_name": source_name,
+        }
+    return {
+        "schema_version": RENDER_SCHEMA_VERSION,
+        "export_id": export_id,
+        "source_name": source_name,
+        "rendered_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "include_source_json": include_source_json,
+        "files": dict(sorted(files.items())),
+        "warnings": warnings,
+    }
+
+
 def _remove_stale_files(
     output_dir: Path,
     previous_manifest: RenderManifestData | None,
+    source_name: str,
     plan: _RenderPlan,
 ) -> list[str]:
     if previous_manifest is None:
@@ -445,6 +518,8 @@ def _remove_stale_files(
     warnings: list[str] = []
     for relative_path, previous_file in previous_manifest["files"].items():
         if relative_path in current_files:
+            continue
+        if previous_file.get("source_name") != source_name:
             continue
         path = _safe_output_path(output_dir, relative_path)
         if not path.is_file():
@@ -479,11 +554,54 @@ def _read_render_manifest(output_dir: Path) -> RenderManifestData | None:
         value = json.loads(path.read_text(encoding="utf-8"))
     except OSError, json.JSONDecodeError:
         return None
-    if not isinstance(value, dict) or value.get("schema_version") != RENDER_SCHEMA_VERSION:
+    if not isinstance(value, dict):
         return None
-    if not isinstance(value.get("files"), dict):
+    if value.get("schema_version") not in {
+        RENDER_SCHEMA_VERSION,
+        LEGACY_RENDER_SCHEMA_VERSION,
+    }:
         return None
-    return cast(RenderManifestData, value)
+    raw_files = value.get("files")
+    if not isinstance(raw_files, dict):
+        return None
+
+    top_export_id = value.get("export_id")
+    top_export_id = top_export_id if isinstance(top_export_id, str) else ""
+    top_source_name = value.get("source_name")
+    top_source_name = top_source_name if isinstance(top_source_name, str) else None
+    files: dict[str, RenderedFileData] = {}
+    for relative_path, raw_file in raw_files.items():
+        if not isinstance(relative_path, str) or not isinstance(raw_file, dict):
+            continue
+        sha256 = raw_file.get("sha256")
+        size_bytes = raw_file.get("size_bytes")
+        if not isinstance(sha256, str) or not isinstance(size_bytes, int):
+            continue
+        export_id = raw_file.get("export_id")
+        source_name = raw_file.get("source_name")
+        files[relative_path] = {
+            "sha256": sha256,
+            "size_bytes": size_bytes,
+            "export_id": export_id if isinstance(export_id, str) else top_export_id,
+            "source_name": source_name if isinstance(source_name, str) else None,
+        }
+    warnings = value.get("warnings")
+    rendered_at = value.get("rendered_at")
+    rendered_at = rendered_at if isinstance(rendered_at, str) else ""
+    manifest: RenderManifestData = {
+        "schema_version": RENDER_SCHEMA_VERSION,
+        "export_id": top_export_id,
+        "source_name": top_source_name or "",
+        "rendered_at": rendered_at,
+        "include_source_json": bool(value.get("include_source_json", True)),
+        "files": files,
+        "warnings": (
+            [item for item in warnings if isinstance(item, str)]
+            if isinstance(warnings, list)
+            else []
+        ),
+    }
+    return manifest
 
 
 def _write_json(path: Path, value: object) -> None:

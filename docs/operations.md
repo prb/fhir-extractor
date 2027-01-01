@@ -69,6 +69,11 @@ Each organization has its own patient IDs and authorization context. Sign in wit
 the organization being exported and approve the requested access. Tokens are kept in memory and
 discarded at the end of the command.
 
+Both organizations can use the same `--output-dir`. The renderer preserves the other organization's
+notes and adds an organization suffix to colliding filenames. If you have smoke-test output from a
+version before multi-organization support, use a fresh output directory or remove those generated
+files first; legacy manifests are preserved conservatively.
+
 ## Rerendering
 
 Raw exports are immutable. Template or option changes do not require another MyChart login:

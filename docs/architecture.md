@@ -67,6 +67,12 @@ Filenames use the source date without timezone shifting and a factual title. Col
 stable resource-type/content suffix. A render manifest tracks generated files so rerenders remove
 only unchanged files previously produced by the tool; user-edited notes are preserved.
 
+When multiple organizations write to the same output directory, the manifest tracks each file's
+source organization. Notes from other organizations are preserved, and a filename collision gets a
+deterministic `(Organization Name)` suffix. Stale cleanup only removes files owned by the
+organization currently being rendered. Legacy manifests from earlier versions are treated as
+unknown-source files and preserved.
+
 ## Deliberate limitations
 
 - No refresh tokens or unattended scheduling. Each export is interactive.
