@@ -1,0 +1,6 @@
+# Copy this file to data/config.toml and fill in your Epic app client IDs.
+# Client IDs are identifiers, not secrets. Never put tokens or private keys here.
+
+[epic]
+client_id = "YOUR_PRODUCTION_CLIENT_ID"
+non_production_client_id = "YOUR_NON_PRODUCTION_CLIENT_ID"

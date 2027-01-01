@@ -1,0 +1,52 @@
+[project]
+name = "fhir-extractor"
+version = "0.1.0"
+description = "Export FHIR records into faithful, local Markdown for Obsidian"
+readme = "README.md"
+requires-python = ">=3.14"
+license = "MIT"
+authors = [{ name = "Paul Brown" }]
+dependencies = [
+    "httpx>=0.28.1",
+    "jinja2>=3.1.6",
+    "pyyaml>=6.0.2",
+    "typer>=0.16.0",
+]
+
+[project.scripts]
+fhir-extractor = "fhir_extractor.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv]
+exclude-newer = "P3D"
+
+[project.optional-dependencies]
+dev = [
+    "hypothesis>=6.130.0",
+    "mypy>=1.17.0",
+    "pytest>=8.4.0",
+    "ruff>=0.12.0",
+    "types-pyyaml>=6.0.12",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fhir_extractor"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-config", "--strict-markers", "--basetemp=scratch/pytest"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "RUF", "SIM", "UP"]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+files = ["src", "tests"]

@@ -1,0 +1,37 @@
+{% extends "base.md.j2" %}
+
+{% block body %}
+## Document
+
+| Field | Value |
+| --- | --- |
+{% for row in view.rows %}
+| {{ row.label | cell }} | {{ row.value | cell }} |
+{% endfor %}
+{% if view.codings %}
+## Codes
+
+| Field | System | Code | Display | Version |
+| --- | --- | --- | --- | --- |
+{% for coding in view.codings %}
+| {{ coding.field_name | cell }} | {{ coding.system | cell }} | {{ coding.code | cell }} | {{ coding.display | cell }} | {{ coding.version | cell }} |
+{% endfor %}
+{% endif %}
+{% for content in view.contents %}
+## {{ content.title | heading }}
+{% if content.content_type %}
+Content type: {{ content.content_type | cell }}
+{% endif %}
+{% if content.text %}
+### Content
+
+{{ content.text | markdown }}
+{% endif %}
+{% if content.attachment_path %}
+[Open the original attachment]({{ attachment_links.get(content.attachment_path, content.attachment_path) }})
+{% endif %}
+{% if content.url %}
+Source URL: {{ content.url | markdown }}
+{% endif %}
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "base.md.j2" %}
+
+{% block body %}
+{% if view.rows %}
+## Resource details
+
+| Field | Value |
+| --- | --- |
+{% for row in view.rows %}
+| {{ row.label | cell }} | {{ row.value | cell }} |
+{% endfor %}
+{% endif %}
+{% if view.fields %}
+## Resource data
+{% for field in view.fields %}
+### {{ field.name | heading }}
+
+{% if field.is_code %}
+{{ field.rendered }}
+{% else %}
+{{ field.rendered | markdown }}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,10 @@
+# Public FHIR endpoint configuration for the planned MyChart live adapter.
+# Do not put access tokens, client secrets, or private keys in this file.
+
+[organizations.uw-medicine]
+name = "UW Medicine (Washington)"
+fhir_base_url = "https://fhir.epic.medical.washington.edu/FHIR-Proxy/api/FHIR/R4/"
+
+[organizations.optum-care-washington]
+name = "Optum Care Washington"
+fhir_base_url = "https://fhir.myeverettclinic.com/fhir/api/FHIR/R4/"

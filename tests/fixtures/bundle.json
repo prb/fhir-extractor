@@ -1,0 +1,376 @@
+{
+  "resourceType": "Bundle",
+  "id": "synthetic-bundle",
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:patient-1",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "p1",
+        "name": [
+          {
+            "use": "official",
+            "family": "Example",
+            "given": ["Alex"]
+          }
+        ],
+        "gender": "unknown",
+        "birthDate": "1980-01-01"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:organization-1",
+      "resource": {
+        "resourceType": "Organization",
+        "id": "org1",
+        "name": "Synthetic Health"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:practitioner-1",
+      "resource": {
+        "resourceType": "Practitioner",
+        "id": "pract1",
+        "name": [
+          {
+            "family": "Provider",
+            "given": ["Pat"],
+            "prefix": ["Dr."]
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:encounter-1",
+      "resource": {
+        "resourceType": "Encounter",
+        "id": "e1",
+        "status": "finished",
+        "class": {
+          "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+          "code": "AMB",
+          "display": "ambulatory"
+        },
+        "type": [
+          {
+            "text": "Primary Care Visit"
+          }
+        ],
+        "subject": {
+          "reference": "urn:uuid:patient-1"
+        },
+        "period": {
+          "start": "2026-12-17T09:00:00-05:00",
+          "end": "2026-12-17T09:30:00-05:00"
+        },
+        "serviceProvider": {
+          "reference": "urn:uuid:organization-1"
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:a1c-1",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "a1c",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "laboratory",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c/Hemoglobin.total in Blood"
+            }
+          ],
+          "text": "A1C Hemoglobin"
+        },
+        "subject": {
+          "reference": "urn:uuid:patient-1"
+        },
+        "encounter": {
+          "reference": "urn:uuid:encounter-1"
+        },
+        "effectiveDateTime": "2026-12-31T08:30:00-05:00",
+        "issued": "2026-12-31T10:15:00-05:00",
+        "performer": [
+          {
+            "reference": "urn:uuid:practitioner-1",
+            "display": "Dr. Pat Provider"
+          }
+        ],
+        "valueQuantity": {
+          "value": 5.4,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        },
+        "interpretation": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation",
+                "code": "N",
+                "display": "Normal"
+              }
+            ]
+          }
+        ],
+        "note": [
+          {
+            "text": "Synthetic note for renderer testing."
+          }
+        ],
+        "referenceRange": [
+          {
+            "low": {
+              "value": 4.0,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            },
+            "high": {
+              "value": 5.6,
+              "unit": "%",
+              "system": "http://unitsofmeasure.org",
+              "code": "%"
+            },
+            "type": {
+              "coding": [
+                {
+                  "system": "http://terminology.hl7.org/CodeSystem/referencerange-meaning",
+                  "code": "normal",
+                  "display": "Normal Range"
+                }
+              ],
+              "text": "Normal Range"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:bp-1",
+      "resource": {
+        "resourceType": "Observation",
+        "id": "bp",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                "code": "vital-signs",
+                "display": "Vital Signs"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "85354-9",
+              "display": "Blood pressure panel"
+            }
+          ],
+          "text": "Blood Pressure"
+        },
+        "subject": {
+          "reference": "urn:uuid:patient-1"
+        },
+        "encounter": {
+          "reference": "urn:uuid:encounter-1"
+        },
+        "effectiveDateTime": "2026-12-30T08:00:00-05:00",
+        "component": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "8480-6",
+                  "display": "Systolic blood pressure"
+                }
+              ],
+              "text": "Systolic"
+            },
+            "valueQuantity": {
+              "value": 118,
+              "unit": "mmHg",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm[Hg]"
+            },
+            "referenceRange": [
+              {
+                "high": {
+                  "value": 120,
+                  "unit": "mmHg"
+                },
+                "text": "Below 120 mmHg"
+              }
+            ]
+          },
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://loinc.org",
+                  "code": "8462-4",
+                  "display": "Diastolic blood pressure"
+                }
+              ],
+              "text": "Diastolic"
+            },
+            "valueQuantity": {
+              "value": 76,
+              "unit": "mmHg",
+              "system": "http://unitsofmeasure.org",
+              "code": "mm[Hg]"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:report-1",
+      "resource": {
+        "resourceType": "DiagnosticReport",
+        "id": "dr1",
+        "status": "final",
+        "category": [
+          {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
+                "code": "LAB",
+                "display": "Laboratory"
+              }
+            ]
+          }
+        ],
+        "code": {
+          "text": "A1C Hemoglobin Lab"
+        },
+        "subject": {
+          "reference": "urn:uuid:patient-1"
+        },
+        "encounter": {
+          "reference": "urn:uuid:encounter-1"
+        },
+        "effectiveDateTime": "2026-12-31T08:30:00-05:00",
+        "issued": "2026-12-31T10:15:00-05:00",
+        "performer": [
+          {
+            "reference": "urn:uuid:practitioner-1",
+            "display": "Dr. Pat Provider"
+          }
+        ],
+        "result": [
+          {
+            "reference": "urn:uuid:a1c-1"
+          }
+        ],
+        "conclusion": "Synthetic report conclusion."
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:document-1",
+      "resource": {
+        "resourceType": "DocumentReference",
+        "id": "doc1",
+        "status": "current",
+        "docStatus": "final",
+        "type": {
+          "text": "Notes"
+        },
+        "subject": {
+          "reference": "urn:uuid:patient-1"
+        },
+        "date": "2026-12-17T10:00:00-05:00",
+        "author": [
+          {
+            "reference": "urn:uuid:practitioner-1",
+            "display": "Dr. Pat Provider"
+          }
+        ],
+        "content": [
+          {
+            "attachment": {
+              "contentType": "text/plain",
+              "title": "Visit Note",
+              "data": "U3ludGhldGljIHZpc2l0IG5vdGUuCgpBc3Nlc3NtZW50OiBzdGFibGUu"
+            }
+          }
+        ],
+        "context": {
+          "encounter": [
+            {
+              "reference": "urn:uuid:encounter-1"
+            }
+          ],
+          "period": {
+            "start": "2026-12-17T09:00:00-05:00",
+            "end": "2026-12-17T09:30:00-05:00"
+          }
+        }
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:condition-1",
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c1",
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "text": "Synthetic Condition"
+        },
+        "subject": {
+          "reference": "urn:uuid:patient-1"
+        },
+        "encounter": {
+          "reference": "urn:uuid:encounter-1"
+        },
+        "onsetDateTime": "2025-06-01"
+      }
+    },
+    {
+      "fullUrl": "urn:uuid:basic-1",
+      "resource": {
+        "resourceType": "Basic",
+        "id": "basic1",
+        "code": {
+          "text": "Synthetic Administrative Note"
+        },
+        "subject": {
+          "reference": "urn:uuid:patient-1"
+        },
+        "created": "2026-12-18",
+        "extension": [
+          {
+            "url": "https://example.test/fhir/StructureDefinition/synthetic-extension",
+            "valueString": "Preserve this extension"
+          }
+        ]
+      }
+    }
+  ]
+}

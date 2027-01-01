@@ -1,0 +1,34 @@
+{% extends "base.md.j2" %}
+
+{% block body %}
+## Report
+
+| Field | Value |
+| --- | --- |
+{% for row in view.rows %}
+| {{ row.label | cell }} | {{ row.value | cell }} |
+{% endfor %}
+{% if view.results %}
+## Results
+
+| Test | Value | Interpretation | Reference range | Status | Effective |
+| --- | --- | --- | --- | --- | --- |
+{% for result in view.results %}
+| {% if result_links.get(result.target) %}{{ result_links[result.target] }}{% else %}{{ result.title | cell }}{% endif %} | {{ result.value | cell }} | {{ result.interpretation | cell }} | {{ result.reference_range | cell }} | {{ result.status | cell }} | {{ result.effective | cell }} |
+{% endfor %}
+{% endif %}
+{% if view.conclusion %}
+## Conclusion
+
+{{ view.conclusion | markdown }}
+{% endif %}
+{% if view.codings %}
+## Codes
+
+| Field | System | Code | Display | Version |
+| --- | --- | --- | --- | --- |
+{% for coding in view.codings %}
+| {{ coding.field_name | cell }} | {{ coding.system | cell }} | {{ coding.code | cell }} | {{ coding.display | cell }} | {{ coding.version | cell }} |
+{% endfor %}
+{% endif %}
+{% endblock %}

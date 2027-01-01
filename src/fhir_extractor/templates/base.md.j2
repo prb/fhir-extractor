@@ -1,0 +1,23 @@
+---
+{{ frontmatter }}
+---
+# {{ title | heading }}
+{% block body %}{% endblock %}
+{% if related_links or unresolved_references %}
+## Related records
+{% for link in related_links %}
+- {{ link }}
+{% endfor %}
+{% for reference in unresolved_references %}
+- {{ reference | markdown }}
+{% endfor %}
+{% endif %}
+{% if source_json %}
+## Complete FHIR resource
+
+<details>
+<summary>Machine-readable source JSON</summary>
+
+{{ source_json }}
+</details>
+{% endif %}

@@ -1,0 +1,53 @@
+{% extends "base.md.j2" %}
+
+{% macro observation_body(item) %}
+{% if item.rows %}
+| Field | Value |
+| --- | --- |
+{% for row in item.rows %}
+| {{ row.label | cell }} | {{ row.value | cell }} |
+{% endfor %}
+{% endif %}
+{% if item.ranges %}
+### Reference ranges
+
+| Range | Value | Type | Applies to | Age |
+| --- | --- | --- | --- | --- |
+{% for range in item.ranges %}
+| {{ range.name | cell }} | {{ range.value | cell }} | {{ range.range_type | cell }} | {{ range.applies_to | cell }} | {{ range.age | cell }} |
+{% endfor %}
+{% endif %}
+{% if item.codings %}
+### Codes
+
+| Field | System | Code | Display | Version |
+| --- | --- | --- | --- | --- |
+{% for coding in item.codings %}
+| {{ coding.field_name | cell }} | {{ coding.system | cell }} | {{ coding.code | cell }} | {{ coding.display | cell }} | {{ coding.version | cell }} |
+{% endfor %}
+{% endif %}
+{% if item.notes %}
+### Notes
+{% for note in item.notes %}
+{% if note.author or note.time %}
+**{{ note.author | cell }}{% if note.author and note.time %} — {% endif %}{{ note.time | cell }}**
+{% endif %}
+
+{{ note.text | markdown }}
+{% endfor %}
+{% endif %}
+{% endmacro %}
+
+{% block body %}
+## Observation
+
+{{ observation_body(view) }}
+{% if view.components %}
+## Components
+{% for component in view.components %}
+### {{ component.title | heading }}
+
+{{ observation_body(component) }}
+{% endfor %}
+{% endif %}
+{% endblock %}
