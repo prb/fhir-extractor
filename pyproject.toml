@@ -37,7 +37,7 @@ packages = ["src/fhir_extractor"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["--strict-config", "--strict-markers", "--basetemp=scratch/pytest"]
+addopts = ["--strict-config", "--strict-markers"]
 
 [tool.ruff]
 line-length = 100

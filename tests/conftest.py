@@ -1,11 +1,34 @@
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
 
 
-def pytest_configure(config: pytest.Config) -> None:
-    """Create the gitignored parent used by the configured pytest basetemp."""
+def _primary_checkout(root: Path) -> Path:
+    """Find the primary checkout so worktrees share its gitignored scratch/."""
 
-    (Path(config.rootpath) / "scratch").mkdir(exist_ok=True)
+    result = subprocess.run(
+        ["git", "rev-parse", "--git-common-dir"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        return root
+    common_dir = Path(result.stdout.strip())
+    if not common_dir.is_absolute():
+        common_dir = (root / common_dir).resolve()
+    if common_dir.name == ".git":
+        return common_dir.parent
+    return root
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Place pytest temporary directories in the primary checkout's scratch/."""
+
+    scratch = _primary_checkout(Path(config.rootpath)) / "scratch"
+    scratch.mkdir(exist_ok=True)
+    config.option.basetemp = str(scratch / "pytest")
