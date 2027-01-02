@@ -211,7 +211,11 @@ def format_value(value: object) -> str:
 def table_cell(value: object) -> str:
     """Escape a value for use inside a Markdown table cell."""
 
-    text = html.escape(format_value(value), quote=False)
+    raw = format_value(value)
+    cleaned = "".join(
+        character for character in raw if ord(character) >= 32 or character in "\n\r\t"
+    )
+    text = html.escape(cleaned, quote=False)
     text = text.replace("|", r"\|")
     return text.replace("\r\n", "<br>").replace("\n", "<br>")
 

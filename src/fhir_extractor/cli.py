@@ -197,9 +197,12 @@ def lab_summary(
         typer.Option("--source", help="Limit to a source organization name; repeatable."),
     ] = None,
     output_dir: Annotated[
-        Path,
-        typer.Option("--output-dir", help="Directory for the lab summary."),
-    ] = Path("data/labs"),
+        Path | None,
+        typer.Option(
+            "--output-dir",
+            help="Directory for the lab summary; defaults to DATA_DIR/labs.",
+        ),
+    ] = None,
     output_format: Annotated[
         str,
         typer.Option("--format", help="Output format: markdown or jsonl."),
@@ -238,7 +241,7 @@ def lab_summary(
         else:
             content = render_lab_jsonl(summary)
             extension = "jsonl"
-        output_path = output_dir / lab_summary_filename(query, extension)
+        output_path = (output_dir or data_dir / "labs") / lab_summary_filename(query, extension)
         written = write_lab_output(output_path, content, force=force)
     except (LabError, OSError, RecordError) as error:
         _fail(str(error))

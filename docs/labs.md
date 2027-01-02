@@ -24,7 +24,7 @@ uv run fhir-extractor labs \
   --measurement "LDL Cholesterol"
 ```
 
-Output goes to `data/labs/` by default. A single-date query writes
+Output goes to `DATA_DIR/labs` by default (normally `data/labs`). A single-date query writes
 `YYYY-MM-DD Lab Summary.md` (or `.jsonl`). A range writes
 `YYYY-MM-DD to YYYY-MM-DD Lab Summary.md`. Rerunning with identical content leaves the file
 unchanged. If the file exists with different content, the command stops rather than overwriting it;
@@ -35,7 +35,9 @@ pass `--force` to replace it.
 - `--from` and `--to` are inclusive ISO dates. The effective/collection date is used first, with
   `issued` as a fallback. Dates are not timezone-shifted.
 - Without `--measurement`, every laboratory Observation in the range is included. Vital-sign
-  Observations are excluded unless they are linked to a lab report.
+  Observations are excluded, even if a report references them. Uncategorized Observations are
+  included only when a lab report or lab-category parent links to them. `entered-in-error`
+  observations and reports are skipped.
 - `--measurement` accepts a LOINC code (`4548-4`), a `system|code` pair, or an exact measurement
   name. Repeat it for multiple measurements. Codes are preferable to names across organizations.
 - `--source` limits results to a configured source organization name.

@@ -5,12 +5,18 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 from typer.testing import CliRunner
 
 from fhir_extractor.cli import app
 from fhir_extractor.labs import (
     LabError,
     LabQuery,
+    LabResult,
+    LabSummary,
+    _compact_range_text,
+    _ExportRecord,
     extract_lab_results,
     lab_summary_filename,
     load_lab_source_records,
@@ -21,11 +27,16 @@ from fhir_extractor.labs import (
 from fhir_extractor.storage import create_export, list_exports
 
 FIXTURE = Path(__file__).parent / "fixtures" / "labs_bundle.json"
+EDGE_FIXTURE = Path(__file__).parent / "fixtures" / "labs_edge_cases.json"
 runner = CliRunner()
 
 
 def _export(tmp_path: Path, source_name: str = "Synthetic Lab") -> Path:
     return create_export(FIXTURE, tmp_path / "data", source_name).export_dir
+
+
+def _edge_export(tmp_path: Path) -> Path:
+    return create_export(EDGE_FIXTURE, tmp_path / "data", "Edge Lab").export_dir
 
 
 def _query(start: str = "2026-12-06", end: str = "2026-12-31") -> LabQuery:
@@ -126,6 +137,17 @@ def test_multiple_sources_are_separate_and_render_source_column(tmp_path: Path) 
         "| Date | Panel | Measurement | Result | Reference range | Interpretation | Source |"
         in markdown
     )
+
+    filtered = extract_lab_results(
+        records,
+        LabQuery(
+            date(2026, 12, 31),
+            date(2026, 12, 31),
+            sources=("Org A",),
+        ),
+    )
+    assert len(filtered.results) == 6
+    assert {result.source_name for result in filtered.results} == {"Org A"}
 
 
 def test_render_markdown_is_compact_and_complete(tmp_path: Path) -> None:
@@ -241,6 +263,172 @@ def test_labs_cli_rejects_invalid_dates(tmp_path: Path) -> None:
 
     assert result.exit_code != 0
     assert "Use YYYY-MM-DD" in result.output
+
+
+def test_non_lab_and_entered_reports_do_not_promote_observations(
+    tmp_path: Path,
+) -> None:
+    _edge_export(tmp_path)
+    records = load_lab_source_records(list_exports(tmp_path / "data"))
+
+    summary = extract_lab_results(records, LabQuery(date(2026, 12, 31), date(2026, 12, 31)))
+
+    measurements = {result.measurement for result in summary.results}
+    assert measurements == {
+        "Uncategorized Lab",
+        "Sodium",
+        "Potassium",
+        "Member A",
+        "Prelim Lab",
+        "Issued Only Lab",
+        "Instant Lab",
+    }
+    assert "Heart rate" not in measurements
+    assert "Respiratory rate" not in measurements
+    assert "Entered Error Lab" not in measurements
+    assert "Entered Report Lab" not in measurements
+    assert summary.warnings == ()
+    uncategorized = next(
+        result for result in summary.results if result.measurement == "Uncategorized Lab"
+    )
+    assert uncategorized.panel == "Uncategorized Panel"
+    member = next(result for result in summary.results if result.measurement == "Member A")
+    assert member.panel == "Member Panel"
+
+
+def test_component_codes_do_not_include_parent_panel_code(tmp_path: Path) -> None:
+    _edge_export(tmp_path)
+    records = load_lab_source_records(list_exports(tmp_path / "data"))
+
+    summary = extract_lab_results(records, LabQuery(date(2026, 12, 31), date(2026, 12, 31)))
+    sodium = next(result for result in summary.results if result.measurement == "Sodium")
+    assert [coding.code for coding in sodium.codes] == ["2951-2"]
+
+    parent_filtered = extract_lab_results(
+        records,
+        LabQuery(date(2026, 12, 31), date(2026, 12, 31), ("24326-1",)),
+    )
+    assert parent_filtered.results == ()
+
+
+def test_non_final_status_and_issued_date_render(tmp_path: Path) -> None:
+    _edge_export(tmp_path)
+    records = load_lab_source_records(list_exports(tmp_path / "data"))
+    summary = extract_lab_results(records, LabQuery(date(2026, 12, 31), date(2026, 12, 31)))
+
+    markdown = render_lab_markdown(summary)
+    issued = next(result for result in summary.results if result.measurement == "Issued Only Lab")
+    instant = next(result for result in summary.results if result.measurement == "Instant Lab")
+
+    assert issued.date_basis == "issued"
+    assert instant.date_basis == "effective"
+    assert "| Status |" in markdown
+    assert "preliminary" in markdown
+    assert "2026-12-31 (issued)" in markdown
+
+
+def test_compact_range_text_preserves_source_comparators() -> None:
+    assert _compact_range_text({"high": {"comparator": "<", "value": 5.7, "unit": "%"}}) == "<5.7 %"
+    assert (
+        _compact_range_text({"low": {"comparator": ">", "value": 40, "unit": "mg/dL"}})
+        == ">40 mg/dL"
+    )
+    assert _compact_range_text({"low": {"value": 40, "unit": "mg/dL"}}) == ">= 40 mg/dL"
+
+
+def test_default_output_directory_follows_data_dir(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    _export(tmp_path)
+
+    result = runner.invoke(
+        app,
+        [
+            "labs",
+            "--from",
+            "2026-12-06",
+            "--to",
+            "2026-12-06",
+            "--data-dir",
+            str(data_dir),
+        ],
+    )
+
+    expected = data_dir / "labs" / "2026-12-06 Lab Summary.md"
+    assert result.exit_code == 0, result.output
+    assert expected.is_file()
+    assert str(expected) in result.output
+
+
+def test_load_lab_source_records_prefers_newest_created_at(tmp_path: Path) -> None:
+    first = create_export(FIXTURE, tmp_path / "a", "Synthetic Lab")
+    second = create_export(FIXTURE, tmp_path / "b", "Synthetic Lab")
+    first_manifest_path = first.export_dir / "manifest.json"
+    second_manifest_path = second.export_dir / "manifest.json"
+    first_manifest = json.loads(first_manifest_path.read_text(encoding="utf-8"))
+    second_manifest = json.loads(second_manifest_path.read_text(encoding="utf-8"))
+    first_manifest["created_at"] = "2027-01-02T00:00:00Z"
+    second_manifest["created_at"] = "2027-01-01T00:00:00Z"
+    first_manifest_path.write_text(json.dumps(first_manifest), encoding="utf-8")
+    second_manifest_path.write_text(json.dumps(second_manifest), encoding="utf-8")
+
+    records = load_lab_source_records([first.export_dir, second.export_dir])
+
+    assert {record.export_id for record in records} == {first_manifest["export_id"]}
+
+
+@pytest.fixture(scope="module")
+def lab_records(tmp_path_factory: pytest.TempPathFactory) -> list[_ExportRecord]:
+    tmp_path = tmp_path_factory.mktemp("lab-property")
+    create_export(FIXTURE, tmp_path / "data", "Synthetic Lab")
+    return load_lab_source_records(list_exports(tmp_path / "data"))
+
+
+@given(
+    start=st.dates(min_value=date(2026, 12, 1), max_value=date(2026, 12, 31)),
+    end=st.dates(min_value=date(2026, 12, 1), max_value=date(2026, 12, 31)),
+)
+def test_lab_extraction_is_deterministic_and_inclusive(
+    lab_records: list[_ExportRecord], start: date, end: date
+) -> None:
+    if end < start:
+        start, end = end, start
+    query = LabQuery(start, end)
+
+    first = extract_lab_results(lab_records, query)
+    second = extract_lab_results(list(reversed(lab_records)), query)
+
+    assert first.results == second.results
+    assert render_lab_markdown(first) == render_lab_markdown(second)
+    assert render_lab_jsonl(first) == render_lab_jsonl(second)
+    if start <= date(2026, 12, 6) <= end:
+        assert any(result.date == "2026-12-06" for result in first.results)
+    if start <= date(2026, 12, 31) <= end:
+        assert any(result.date == "2026-12-31" for result in first.results)
+
+
+@given(value=st.text(max_size=80))
+def test_lab_markdown_is_safe_for_arbitrary_values(value: str) -> None:
+    result = LabResult(
+        date="2026-12-31",
+        effective=None,
+        issued=None,
+        date_basis="effective",
+        source_name="Org",
+        export_id="export",
+        resource_id="Observation/example",
+        panel=value,
+        measurement=value,
+        codes=(),
+        value=value,
+        reference_ranges=(),
+        interpretation=(value,),
+        status="final",
+    )
+    summary = LabSummary(LabQuery(date(2026, 12, 31), date(2026, 12, 31)), (result,), ())
+
+    output = render_lab_markdown(summary)
+
+    assert all(ord(character) >= 32 or character in "\n\r\t" for character in output)
 
 
 def test_lab_summary_filename() -> None:

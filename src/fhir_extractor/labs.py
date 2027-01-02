@@ -21,7 +21,11 @@ from fhir_extractor.formatters import (
     table_cell,
 )
 from fhir_extractor.records import JsonObject, ResourceRecord
-from fhir_extractor.storage import load_canonical_records, load_manifest
+from fhir_extractor.storage import (
+    ExportManifestData,
+    load_canonical_records,
+    load_manifest,
+)
 
 
 class LabError(ValueError):
@@ -89,15 +93,28 @@ def load_lab_source_records(export_dirs: list[Path]) -> list[_ExportRecord]:
     """Load Observations and reports, keeping the newest export per source/ID."""
 
     selected: dict[tuple[str, str, str], _ExportRecord] = {}
-    for export_dir in sorted(export_dirs, key=lambda path: path.name):
+    manifests: list[tuple[str, str, str, ExportManifestData, Path]] = []
+    for export_dir in export_dirs:
         manifest = load_manifest(export_dir)
+        manifests.append(
+            (
+                manifest["created_at"],
+                manifest["export_id"],
+                str(export_dir),
+                manifest,
+                export_dir,
+            )
+        )
+    for _created_at, export_id, _path_text, manifest, export_dir in sorted(
+        manifests, key=lambda item: (item[0], item[1], item[2])
+    ):
         for record in load_canonical_records(export_dir):
             if record.resource_type not in {"Observation", "DiagnosticReport"}:
                 continue
             identity = record.identity or f"{record.resource_type}#{record.content_hash}"
             key = (manifest["source_name"], record.resource_type, identity)
             selected[key] = _ExportRecord(
-                export_id=manifest["export_id"],
+                export_id=export_id,
                 source_name=manifest["source_name"],
                 record=record,
             )
@@ -122,6 +139,8 @@ def extract_lab_results(
             continue
         if query.sources and source_record.source_name not in query.sources:
             continue
+        if resource.get("status") == "entered-in-error":
+            continue
         if not _is_lab_observation(source_record, panel_map):
             continue
         date_info = _observation_date(resource)
@@ -134,8 +153,6 @@ def extract_lab_results(
         date_text, _effective, _issued, _basis = date_info
         observation_date = date.fromisoformat(date_text)
         if not query.start_date <= observation_date <= query.end_date:
-            continue
-        if resource.get("status") == "entered-in-error":
             continue
         results.extend(_results_for_observation(source_record, date_info, panel_map, query))
 
@@ -283,9 +300,15 @@ def _build_panel_map(
         record = source_record.record
         resource = record.resource
         if record.resource_type == "DiagnosticReport":
+            if not _is_lab_report(resource):
+                continue
             panel = _resource_title(resource) or "Lab panel"
             references = _reference_list(resource.get("result"))
-        elif record.resource_type == "Observation" and _is_lab_category(resource):
+        elif record.resource_type == "Observation":
+            if resource.get("status") == "entered-in-error":
+                continue
+            if not _is_lab_category(resource):
+                continue
             panel = _observation_name(resource)
             references = _reference_list(resource.get("hasMember"))
         else:
@@ -307,8 +330,11 @@ def _results_for_observation(
     parent_name = _observation_name(resource)
     panel = "; ".join(
         sorted(
-            panel_map.get((source_record.source_name, source_record.record.identity or ""), set()),
-            key=str.casefold,
+            panel_map.get(
+                (source_record.source_name, source_record.record.identity or ""),
+                set(),
+            ),
+            key=lambda title: (title.casefold(), title),
         )
     )
     results: list[LabResult] = []
@@ -325,12 +351,11 @@ def _results_for_observation(
             measurement=parent_name,
             panel=panel,
             date_info=date_info,
-            component_index=None,
         )
         if _matches_measurement(result, query.measurements):
             results.append(result)
 
-    for index, component in enumerate(components):
+    for component in components:
         component_name = _observation_name(component)
         result = _build_result(
             source_record=source_record,
@@ -338,7 +363,6 @@ def _results_for_observation(
             measurement=component_name,
             panel=panel or parent_name,
             date_info=date_info,
-            component_index=index,
         )
         if _matches_measurement(result, query.measurements):
             results.append(result)
@@ -351,13 +375,12 @@ def _build_result(
     measurement: str,
     panel: str,
     date_info: tuple[str, str | None, str | None, str],
-    component_index: int | None,
 ) -> LabResult:
     resource = source_record.record.resource
     date_text, effective, issued, basis = date_info
     codes = _codings(value_source.get("code"))
-    if value_source is not resource:
-        codes = _dedupe_codings((*_codings(resource.get("code")), *codes))
+    if not codes and value_source is not resource:
+        codes = _codings(resource.get("code"))
     return LabResult(
         date=date_text,
         effective=effective,
@@ -381,42 +404,69 @@ def _is_lab_observation(
     panel_map: dict[tuple[str, str], set[str]],
 ) -> bool:
     resource = source_record.record.resource
+    if resource.get("status") == "entered-in-error":
+        return False
     if _is_lab_category(resource):
         return True
+    if _has_non_lab_category(resource):
+        return False
     identity = source_record.record.identity
     return bool(identity and (source_record.source_name, identity) in panel_map)
 
 
 def _is_lab_category(resource: JsonObject) -> bool:
+    return any(_category_is_lab(category) for category in _dict_list(resource.get("category")))
+
+
+def _category_is_lab(category: JsonObject) -> bool:
+    for coding in _dict_list(category.get("coding")):
+        code = as_string(coding.get("code")) or ""
+        if code.casefold() in {"lab", "laboratory"}:
+            return True
+        display = as_string(coding.get("display")) or ""
+        if "laboratory" in display.casefold():
+            return True
+    text = as_string(category.get("text")) or ""
+    return text.casefold() in {"lab", "laboratory"} or "laboratory" in text.casefold()
+
+
+def _has_non_lab_category(resource: JsonObject) -> bool:
     for category in _dict_list(resource.get("category")):
-        for coding in _dict_list(category.get("coding")):
-            code = as_string(coding.get("code"))
-            if code and code.casefold() == "laboratory":
-                return True
-        text = as_string(category.get("text"))
-        if text and "laboratory" in text.casefold():
+        if _category_is_lab(category):
+            continue
+        if _dict_list(category.get("coding")) or as_string(category.get("text")):
             return True
     return False
+
+
+def _is_lab_report(resource: JsonObject) -> bool:
+    if resource.get("status") == "entered-in-error":
+        return False
+    categories = _dict_list(resource.get("category"))
+    if not categories:
+        return True
+    return any(_category_is_lab(category) for category in categories)
 
 
 def _observation_date(
     resource: JsonObject,
 ) -> tuple[str, str | None, str | None, str] | None:
     issued = as_string(resource.get("issued"))
-    effective = as_string(resource.get("effectiveDateTime"))
-    date_text = _full_date(effective)
-    if date_text is not None:
-        return date_text, effective, issued, "effective"
+    for key in ("effectiveDateTime", "effectiveInstant"):
+        effective = as_string(resource.get(key))
+        date_text = _full_date(effective)
+        if date_text is not None:
+            return date_text, effective, issued, "effective"
     period = as_dict(resource.get("effectivePeriod"))
     if period is not None:
         for key in ("start", "end"):
-            effective = as_string(period.get(key))
-            date_text = _full_date(effective)
+            period_value = as_string(period.get(key))
+            date_text = _full_date(period_value)
             if date_text is not None:
-                return date_text, effective, issued, "effective"
+                return date_text, period_value, issued, "effective"
     date_text = _full_date(issued)
     if date_text is not None:
-        return date_text, effective, issued, "issued"
+        return date_text, None, issued, "issued"
     return None
 
 
@@ -521,9 +571,11 @@ def _compact_range_text(reference_range: JsonObject) -> str:
             f"{format_quantity(reference_range.get('high'))}"
         )
     if low_value:
-        return f">= {format_quantity(reference_range.get('low'))}"
+        formatted = format_quantity(reference_range.get("low"))
+        return formatted if low_value[2] else f">= {formatted}"
     if high_value:
-        return f"<= {format_quantity(reference_range.get('high'))}"
+        formatted = format_quantity(reference_range.get("high"))
+        return formatted if high_value[2] else f"<= {formatted}"
     return ""
 
 
