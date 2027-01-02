@@ -10,6 +10,7 @@ token exchange, and FHIR reads needed for the requested export.
 - `data/tls/`: loopback certificate and private key.
 - `data/exports/`: immutable raw exports, canonical NDJSON, attachments, and manifests.
 - `data/markdown/`: generated notes and attachment copies.
+- `data/labs/`: compact Markdown and JSONL lab summaries.
 - `scratch/`: synthetic test outputs and temporary local work.
 
 These paths are gitignored. Do not move real records into tracked source, tests, documentation,

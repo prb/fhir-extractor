@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+from datetime import date
 from pathlib import Path
 from typing import Annotated
 
@@ -13,6 +14,16 @@ from fhir_extractor.config import (
     ConfigError,
     load_epic_app_config,
     load_organizations,
+)
+from fhir_extractor.labs import (
+    LabError,
+    LabQuery,
+    extract_lab_results,
+    lab_summary_filename,
+    load_lab_source_records,
+    render_lab_jsonl,
+    render_lab_markdown,
+    write_lab_output,
 )
 from fhir_extractor.live_export import FhirClient, FhirError, export_patient_data
 from fhir_extractor.oauth import (
@@ -25,7 +36,12 @@ from fhir_extractor.oauth import (
 )
 from fhir_extractor.records import RecordError
 from fhir_extractor.render import RenderResult, render_export
-from fhir_extractor.storage import ExportResult, create_export, find_latest_export
+from fhir_extractor.storage import (
+    ExportResult,
+    create_export,
+    find_latest_export,
+    list_exports,
+)
 from fhir_extractor.tls import (
     DEFAULT_CERT_FILE,
     DEFAULT_KEY_FILE,
@@ -142,6 +158,94 @@ def render_records(
         _print_render_summary(result)
     except (OSError, RecordError) as error:
         _fail(str(error))
+
+
+@app.command("labs")
+def lab_summary(
+    start: Annotated[
+        str,
+        typer.Option("--from", help="Start date (YYYY-MM-DD), inclusive."),
+    ],
+    end: Annotated[
+        str,
+        typer.Option("--to", help="End date (YYYY-MM-DD), inclusive."),
+    ],
+    data_dir: Annotated[
+        Path,
+        typer.Option("--data-dir", help="Root directory containing raw exports."),
+    ] = Path("data"),
+    export_dirs: Annotated[
+        list[Path] | None,
+        typer.Option(
+            "--export-dir",
+            help="Limit to a specific raw export; repeat for multiple exports.",
+        ),
+    ] = None,
+    measurements: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--measurement",
+            "-m",
+            help=(
+                "LOINC code, system|code, or exact measurement name; "
+                "repeat for multiple measurements."
+            ),
+        ),
+    ] = None,
+    sources: Annotated[
+        list[str] | None,
+        typer.Option("--source", help="Limit to a source organization name; repeatable."),
+    ] = None,
+    output_dir: Annotated[
+        Path,
+        typer.Option("--output-dir", help="Directory for the lab summary."),
+    ] = Path("data/labs"),
+    output_format: Annotated[
+        str,
+        typer.Option("--format", help="Output format: markdown or jsonl."),
+    ] = "markdown",
+    force: Annotated[
+        bool,
+        typer.Option("--force", help="Overwrite an existing summary with different content."),
+    ] = False,
+) -> None:
+    """Summarize laboratory measurements over an inclusive date range."""
+
+    start_date = _parse_date_option(start, "--from")
+    end_date = _parse_date_option(end, "--to")
+    if end_date < start_date:
+        raise typer.BadParameter("End date must be on or after start date.", param_hint="--to")
+    format_name = output_format.casefold()
+    if format_name == "md":
+        format_name = "markdown"
+    if format_name not in {"markdown", "jsonl"}:
+        raise typer.BadParameter("Choose markdown or jsonl.", param_hint="--format")
+
+    try:
+        exports = export_dirs if export_dirs else list_exports(data_dir)
+        if not exports:
+            raise LabError(f"No exports found in: {data_dir / 'exports'}")
+        query = LabQuery(
+            start_date=start_date,
+            end_date=end_date,
+            measurements=tuple(measurements or ()),
+            sources=tuple(sources or ()),
+        )
+        summary = extract_lab_results(load_lab_source_records(exports), query)
+        if format_name == "markdown":
+            content = render_lab_markdown(summary)
+            extension = "md"
+        else:
+            content = render_lab_jsonl(summary)
+            extension = "jsonl"
+        output_path = output_dir / lab_summary_filename(query, extension)
+        written = write_lab_output(output_path, content, force=force)
+    except (LabError, OSError, RecordError) as error:
+        _fail(str(error))
+
+    typer.echo(f"Lab results: {len(summary.results)}")
+    typer.echo(f"{'Output' if written else 'Unchanged'}: {output_path}")
+    _print_warnings(summary.warnings)
 
 
 @app.command("export")
@@ -413,6 +517,13 @@ def version() -> None:
     from fhir_extractor import __version__
 
     typer.echo(__version__)
+
+
+def _parse_date_option(value: str, option_name: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise typer.BadParameter("Use YYYY-MM-DD.", param_hint=option_name) from None
 
 
 def _print_export_summary(result: ExportResult) -> None:

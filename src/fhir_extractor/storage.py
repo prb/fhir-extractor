@@ -186,15 +186,25 @@ def load_canonical_records(export_dir: Path) -> list[ResourceRecord]:
     return records
 
 
-def find_latest_export(data_dir: Path) -> Path:
+def list_exports(data_dir: Path) -> list[Path]:
     exports_dir = data_dir / "exports"
     if not exports_dir.is_dir():
-        raise RecordError(f"No exports found in: {exports_dir}")
-    candidates = [
-        path
-        for path in exports_dir.iterdir()
-        if path.is_dir() and not path.name.startswith(".") and (path / "manifest.json").is_file()
-    ]
+        return []
+    return sorted(
+        (
+            path
+            for path in exports_dir.iterdir()
+            if path.is_dir()
+            and not path.name.startswith(".")
+            and (path / "manifest.json").is_file()
+        ),
+        key=lambda path: path.name,
+    )
+
+
+def find_latest_export(data_dir: Path) -> Path:
+    exports_dir = data_dir / "exports"
+    candidates = list_exports(data_dir)
     if not candidates:
         raise RecordError(f"No exports found in: {exports_dir}")
     return max(candidates, key=lambda path: path.name)

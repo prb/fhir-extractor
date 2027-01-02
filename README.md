@@ -5,12 +5,16 @@ set of Obsidian-friendly Markdown notes. It supports existing NDJSON/Bundle file
 SMART on FHIR export from Epic MyChart. Rendering is deterministic and does not send health data to
 an LLM.
 
+The `labs` command produces compact, date-range lab summaries from existing exports without
+another MyChart login.
+
 ## Documentation
 
 - [Architecture](docs/architecture.md): acquisition, raw/canonical storage, rendering, and limits.
 - [Configuration](docs/configuration.md): organization endpoints, client IDs, OAuth, and mkcert.
 - [Operations](docs/operations.md): sandbox testing, production activation, exports, and
   troubleshooting.
+- [Lab summaries](docs/labs.md): deterministic date-range lab extraction to Markdown or JSONL.
 - [Privacy and security](docs/privacy.md): credential handling, local data, and vault precautions.
 
 ## Quick start
@@ -20,6 +24,9 @@ uv sync --extra dev
 
 # Import an existing local FHIR export.
 uv run fhir-extractor import path/to/fhir-export --source-name MyChart
+
+# Build a compact lab summary from existing exports.
+uv run fhir-extractor labs --from 2026-01-15 --to 2026-01-15
 
 # Export synthetic data from Epic's sandbox.
 uv run fhir-extractor export --sandbox --data-dir scratch/sandbox-data
@@ -61,6 +68,7 @@ data/
   markdown/                  # flat Obsidian-ready notes
     _attachments/            # attachment copies for the vault
     .fhir-extractor-render.json
+  labs/                      # compact lab summaries
 ```
 
 To write notes directly into an Obsidian vault, pass `--output-dir /path/to/vault/FHIR`. Raw exports

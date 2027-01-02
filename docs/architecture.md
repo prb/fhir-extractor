@@ -73,6 +73,13 @@ deterministic `(Organization Name)` suffix. Stale cleanup only removes files own
 organization currently being rendered. Legacy manifests from earlier versions are treated as
 unknown-source files and preserved.
 
+## Lab projection
+
+The `labs` command is a separate, lightweight projection over canonical `Observation` resources.
+It selects laboratory-category Observations in an inclusive date range, expands report and
+component panel structures, and emits compact Markdown or JSONL. It does not parse the rendered
+notes, infer reference ranges, or call an LLM. See [Lab Summaries](labs.md).
+
 ## Deliberate limitations
 
 - No refresh tokens or unattended scheduling. Each export is interactive.
